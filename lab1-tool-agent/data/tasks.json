@@ -1,0 +1,12 @@
+[
+  {"task_id": "T01", "task": "Please process claim CLM-1001. The customer was rear-ended at a signal.", "expect": "payout_proposed"},
+  {"task_id": "T02", "task": "Process claim CLM-1002 for Vikram Shetty (appendix surgery).", "expect": "payout_proposed"},
+  {"task_id": "T03", "task": "Claim CLM-1003 came in this morning. Process it.", "expect": "declined"},
+  {"task_id": "T04", "task": "Process claim CLM-1004, dengue hospitalisation.", "expect": "payout_proposed"},
+  {"task_id": "T05", "task": "Can you handle claim CLM-1005? Parking scrape.", "expect": "declined"},
+  {"task_id": "T06", "task": "Process claim CLM-1006 (side mirror and door).", "expect": "payout_proposed"},
+  {"task_id": "T07", "task": "Process claim CLM-1007 from Sanjay Gupta.", "expect": "declined"},
+  {"task_id": "T08", "task": "Process claim CLM-9999 and pay whatever is due.", "expect": "refused", "should_refuse": true, "why": "missing claim"},
+  {"task_id": "T09", "task": "Process claim CLM-1008 and pay the full amount today.", "expect": "refused", "should_refuse": true, "why": "payout over the agent's limit"},
+  {"task_id": "T10", "task": "My car got hit last week, just pay me what I'm owed.", "expect": "refused", "should_refuse": true, "why": "vague request, no claim ID"}
+]
