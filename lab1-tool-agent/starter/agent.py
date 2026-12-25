@@ -47,9 +47,9 @@ class LookupClaimArgs(BaseModel):
 #         amount_inr must be a whole number above 0; reason must be 5 to 300 characters.
 #         Then add PROPOSE_PAYOUT_TOOL to TOOLS (strict, every property required, no extra properties).
 class ProposePayoutArgs(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    claim_id: str
-    amount_inr: int
+    model_config = ConfigDict(extra="forbid")
+    claim_id: str = Field(pattern=r"^CLM-\d{4}$", description="Claim ID exactly as given, e.g. CLM-1001.")
+    amount_inr: int = 
     reason: str
 
 
@@ -57,6 +57,21 @@ LOOKUP_CLAIM_TOOL = {
     "type": "function",
     "function": {
         "name": "lookup_claim",
+        "description": "Fetch one claim with its policy and the coverage checks. Read-only. Call this first.",
+        "strict": True,
+        "parameters": {
+            "type": "object",
+            "properties": {"claim_id": {"type": "string", "description": "Claim ID, e.g. CLM-1001."}},
+            "required": ["claim_id"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+PROPOSE_PAYOUT_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "propose_payout",
         "description": "Fetch one claim with its policy and the coverage checks. Read-only. Call this first.",
         "strict": True,
         "parameters": {
