@@ -1,0 +1,14 @@
+Lab 1 · tool-using agent: checking starter/
+
+  PASS  propose_payout arguments are validated by pydantic
+  PASS  Both tools are offered with strict JSON Schemas
+  PASS  Invalid tool arguments come back as a fixable error, not an exception
+  PASS  Goal check: done, blocked and open are decided in code
+  PASS  Step limit: a model that never stops is cut off at 8 steps with a reason
+  PASS  Token budget: the agent stops before overspending and says why
+  PASS  10 runs logged by run_tasks.py
+  PASS  Every run ends in done, refused or out_of_budget (no silent loops)
+  PASS  The 3 bad tasks are refused with a clear reason, and no payout was queued for them  (10/10 runs match the expected outcome in tasks.json)
+
+9/9 checks passed.
+All done-when criteria met.
