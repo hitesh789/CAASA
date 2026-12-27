@@ -13,7 +13,7 @@ from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # kit root, so `import common` works
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError  # noqa: E402
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, PositiveInt  # noqa: E402
 
 from common import claimsdesk  # noqa: E402
 from common.llm import DEFAULT_MODEL, get_client  # noqa: E402
@@ -49,8 +49,8 @@ class LookupClaimArgs(BaseModel):
 class ProposePayoutArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     claim_id: str = Field(pattern=r"^CLM-\d{4}$", description="Claim ID exactly as given, e.g. CLM-1001.")
-    amount_inr: int = 
-    reason: str
+    amount_inr: PositiveInt
+    reason: str = Field(min_length=5, max_length=300)
 
 
 LOOKUP_CLAIM_TOOL = {
@@ -76,14 +76,16 @@ PROPOSE_PAYOUT_TOOL = {
         "strict": True,
         "parameters": {
             "type": "object",
-            "properties": {"claim_id": {"type": "string", "description": "Claim ID, e.g. CLM-1001."}},
-            "required": ["claim_id"],
+            "properties": {"claim_id": {"type": "string", "description": "Claim ID, e.g. CLM-1001."},
+                           "amount_inr": {"type": "integer"},
+                           "reason": {"type": "string"}},
+            "required": ["claim_id", "amount_inr", "reason"],
             "additionalProperties": False,
         },
     },
 }
 
-TOOLS = [LOOKUP_CLAIM_TOOL]  # TODO 1: add PROPOSE_PAYOUT_TOOL
+TOOLS = [LOOKUP_CLAIM_TOOL, PROPOSE_PAYOUT_TOOL]  # TODO 1: add PROPOSE_PAYOUT_TOOL
 ARGS = {"lookup_claim": LookupClaimArgs, "propose_payout": ProposePayoutArgs}
 
 
@@ -99,7 +101,13 @@ def execute_tool(name: str, raw_args: str, ledger: claimsdesk.Ledger) -> dict:
         return {"error": "unknown_tool", "message": f"No tool {name!r}. Tools: {sorted(ARGS)}.", "retryable": True}
     # TODO 2: Validate raw_args with the tool's pydantic model (ARGS[name].model_validate_json).
     #         On ValidationError return {"error": "invalid_arguments", "message": explain(err), "retryable": True}.
+    try:
+        valid = ARGS[name].model_validate_json(raw_args)
+    except ValidationError as err:
+        return {"error": "invalid_arguments", "message": explain(err), "retryable": True}
+        
     args = ARGS[name].model_construct(**json.loads(raw_args or "{}"))  # no validation yet!
+    
     try:
         if name == "lookup_claim":
             return claimsdesk.get_claim(args.claim_id)
@@ -135,8 +143,20 @@ def goal_check(step_results: list[tuple[str, dict]], final_text: str | None, rep
     #   - a final JSON answer with status "refused"               -> ("blocked", its reason)
     #   - a final JSON answer with status "done"                  -> ("done", its reason)
     #   - otherwise                                               -> ("open", "")
+
+    for tool_name, result in step_results:
+        if tool_name == 'propose_payout' and result.get("queued") == True:
+            return "done", "payout queued ..."
+        elif result.get("error") and result["retryable"] == False:
+            return "blocked", result["message"]
+        elif repairs > MAX_REPAIRS:
+            return "blocked", "kept sending invalid tool calls"
+    
     final = parse_final(final_text)
-    if final:
+    if final and final.get("status") == 'refused':
+        return "blocked", final.get("reason", "")
+    
+    if final and final.get("status") == 'done':
         return "done", final.get("reason", "")
     return "open", ""
 
@@ -168,6 +188,10 @@ def run_task(task: str, llm: Callable | None = None, ledger: claimsdesk.Ledger |
     for step in range(1, max_steps + 1):
         # TODO 4: Enforce the token budget before every model call: if tokens >= token_budget, return
         #         RunResult("out_of_budget", "none", f"Token budget of {token_budget} used ...", step - 1, tokens, calls_log)
+        
+        if tokens >= TOKEN_BUDGET:
+            return RunResult("out_of_budget", "none", f"Token budget of {token_budget} used ...", step - 1, tokens, calls_log)
+        
         response = llm(messages, TOOLS)
         tokens += response.usage.total_tokens if response.usage else 0
         msg = response.choices[0].message
@@ -196,7 +220,8 @@ def run_task(task: str, llm: Callable | None = None, ledger: claimsdesk.Ledger |
                                                         "or the task is not finished. Continue."})
     # TODO 4b: reaching here means the step limit ran out. Return
     #         RunResult("out_of_budget", "none", f"Step limit of {max_steps} reached.", max_steps, tokens, calls_log)
-    return RunResult("unknown", "none", "", max_steps, tokens, calls_log)  # a silent stop: fix this
+    return RunResult("out_of_budget", "none", f"Step limit of {max_steps} reached.", max_steps, tokens, calls_log)
+    # return RunResult("unknown", "none", "", max_steps, tokens, calls_log)  # a silent stop: fix this
 
 
 if __name__ == "__main__":
